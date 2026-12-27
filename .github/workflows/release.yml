@@ -336,6 +336,33 @@ jobs:
           name: PeepeeBox-android-arm64
           path: PeepeeBox-android-arm64.apk
 
+  # The iPhone and iPad app, unsigned: Apple wants every copy signed by whoever installs
+  # it, so this proves it builds and leaves an .ipa for a sideloading tool to sign.
+  ios:
+    name: iOS (arm64, unsigned)
+    needs: version
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          bash ios/scripts/build.sh
+          xcodebuild -project ios/build/app/PeepeeBoxApp.xcodeproj -target PeepeeBox \
+              -configuration Release -sdk iphoneos SYMROOT="$PWD/ios/build/out" \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+          mkdir -p Payload
+          cp -R "$(find ios/build -name PeepeeBox.app -type d | head -1)" Payload/
+          test -f Payload/PeepeeBox.app/PeepeeBox
+          ls -R Payload | head -30
+          zip -qry PeepeeBox-ios-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PeepeeBox-ios-unsigned
+          path: PeepeeBox-ios-unsigned.ipa
+
   release:
     name: Publish release
     needs: [version, windows, linux, macos, android]

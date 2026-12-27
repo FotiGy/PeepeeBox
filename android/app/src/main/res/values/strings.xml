@@ -14,6 +14,9 @@
     <string name="exit">Exit</string>
     <string name="network">Network…</string>
     <string name="modem">Modem…</string>
+    <string name="scores">Shared scores…</string>
+    <string name="leaderboard">Leaderboard</string>
+    <string name="save">Save</string>
     <string name="about">About</string>
     <string name="about_text">A funworld Photo Play &amp; I.G.O. emulator based on 86Box.\n\nx86 hardware emulation by the 86Box team. All Photo Play-related emulation by Xeon3D / Team HUEG PP.\n\nReleased under the GNU General Public License version 2 or later.</string>
     <string name="paused">paused</string>

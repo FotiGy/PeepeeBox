@@ -58,6 +58,7 @@ extern "C" {
 #include <86box/timer.h>
 #include <86box/lpt.h>
 #include <86box/photoplay.h>
+#include <86box/hdd.h>
 #ifdef Q_OS_LINUX
 #    define GAMEMODE_AUTO
 #    include "../unix/gamemode/gamemode_client.h"
@@ -84,6 +85,7 @@ extern "C" {
 #include "qt_autoupdate.hpp"
 #include "qt_deviceconfig.hpp"
 #include "qt_hddmanager.hpp"
+#include "qt_scores.hpp"
 #include "cocoa_mouse.hpp"
 #include "qt_styleoverride.hpp"
 #include "qt_unixmanagerfilter.hpp"
@@ -853,6 +855,10 @@ main(int argc, char *argv[])
     const bool    havePicked = hdd_manager && (photoplay_selected_image()[0] != 0);
     const bool    startStopped = !havePicked && !QFile::exists(localImage);
 
+    /* Everybody's high scores, before anything opens the disk. */
+    if (!startStopped)
+        SharedScores::sync(havePicked ? QString::fromUtf8(photoplay_selected_image()) : localImage);
+
     if (startStopped && !hdd_manager) {
         QMessageBox nodiskbox(QMessageBox::Icon::Warning, QObject::tr("No hard disk image"),
                               QObject::tr("The Machine Manager is disabled and there is no %1 "
@@ -999,6 +1005,8 @@ main(int argc, char *argv[])
     onesec.setTimerType(Qt::PreciseTimer);
     onesec.start(1000);
 
+    SharedScores::startLive(main_window);
+
     /* Initialize the rendering window, or fullscreen. */
     QTimer::singleShot(0, &app, [startStopped] {
         plat_set_thread_name(nullptr, "qt_thread");
@@ -1025,10 +1033,14 @@ main(int argc, char *argv[])
     });
 
     const auto ret = app.exec();
+    const QString played = QString::fromUtf8(hdd[0].fn);
     cpu_thread_run = 0;
     main_thread->join();
     pc_close(nullptr);
     endblit();
+
+    /* The disk is closed and complete: send what was played. */
+    SharedScores::sync(played);
 
     socket.close();
 

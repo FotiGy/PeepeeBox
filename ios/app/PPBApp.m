@@ -31,6 +31,97 @@ static void SeedDocs(void)
     }
 }
 
+/* ---- shared high scores ------------------------------------------------------ */
+
+/* A group's page (https://.../g/<code>, scores-server/) is both the leaderboard
+   and what the app talks to. Before a game starts the image's scores go there and
+   everybody's come back; while it runs the two are exchanged every few seconds,
+   and leaving it sends the last ones. Without a link nothing is ever sent. */
+@interface Scores : NSObject
+@end
+@implementation Scores
++ (NSString *)link { return [NSUserDefaults.standardUserDefaults stringForKey:@"scoresLink"]; }
+
+/* The link as the app keeps it, or nil if that is not one. */
++ (NSString *)clean:(NSString *)s
+{
+    s = [s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSRange r = [s rangeOfString:@"^https://[A-Za-z0-9.-]+/g/[A-Z2-9]{16}" options:NSRegularExpressionSearch];
+    return (r.location == NSNotFound) ? nil : [s substringWithRange:r];
+}
+
++ (void)setLink:(NSString *)link
+{
+    if (![link isEqualToString:self.link ?: @""])
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"scoresLast"];
+    [NSUserDefaults.standardUserDefaults setObject:link forKey:@"scoresLink"];
+    ppb_scores_pending(NULL);
+}
+
+/* done, on the main thread: nil, or why it did not work. The scores of the last
+   time that did are used then. */
++ (void)sync:(NSString *)image done:(void (^)(NSString *problem))done
+{
+    NSString *link = self.link;
+    if (!link || !image) {
+        if (done)
+            done(nil);
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        const size_t   sz  = 128 * 1024;
+        NSMutableData *buf = [NSMutableData dataWithLength:sz];
+        const int      n   = ppb_scores_export(image.fileSystemRepresentation, buf.mutableBytes, sz);
+        NSURLSessionConfiguration *cf = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+        cf.timeoutIntervalForRequest  = 5;
+        cf.timeoutIntervalForResource = 6;
+        NSMutableURLRequest *rq = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:[link stringByAppendingString:@"/sync"]]];
+        rq.HTTPMethod = @"POST";
+        rq.HTTPBody   = (n > 0) ? [NSData dataWithBytes:buf.bytes length:strlen(buf.bytes)] : NSData.data;
+        [rq setValue:@"text/plain" forHTTPHeaderField:@"Content-Type"];
+        NSURLSession *session = [NSURLSession sessionWithConfiguration:cf];
+        [[session dataTaskWithRequest:rq completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+            const NSInteger code = [resp isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *) resp).statusCode : 0;
+            NSString *text = (code == 200 && data.length < sz) ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+            NSString *why  = text ? nil : (code == 404) ? @"That group no longer exists." : @"The score server could not be reached.";
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if ([link isEqualToString:self.link ?: @""]) {
+                    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+                    if (text)
+                        [ud setObject:text forKey:@"scoresLast"];
+                    NSString *use = text ?: [ud stringForKey:@"scoresLast"];
+                    if (use)
+                        ppb_scores_pending(use.UTF8String);
+                }
+                if (done)
+                    done(why);
+            });
+        }] resume];
+        [session finishTasksAndInvalidate];
+    });
+}
+
+/* Leaving the game: iOS is asked for the seconds this takes. */
+static NSString *playing = nil;
++ (void)setPlaying:(NSString *)image { playing = image; }
++ (void)share { [self sync:playing done:nil]; }
++ (void)send
+{
+    if (!self.link || !playing)
+        return;
+    UIApplication *app = UIApplication.sharedApplication;
+    __block UIBackgroundTaskIdentifier t = [app beginBackgroundTaskWithExpirationHandler:^{
+        [app endBackgroundTask:t];
+        t = UIBackgroundTaskInvalid;
+    }];
+    [self sync:playing done:^(NSString *problem) {
+        if (t != UIBackgroundTaskInvalid)
+            [app endBackgroundTask:t];
+        t = UIBackgroundTaskInvalid;
+    }];
+}
+@end
+
 /* ---- the cabinet ------------------------------------------------------------ */
 
 @interface PictureView : UIView
@@ -56,6 +147,7 @@ static void SeedDocs(void)
     UIStackView   *_bar;
     UILabel       *_speed;
     CADisplayLink *_link;
+    NSTimer       *_share;
     unsigned       _seq;
     int            _ticks;
 }
@@ -146,16 +238,23 @@ static void SeedDocs(void)
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     ppb_pause(0);
+    _share = [NSTimer scheduledTimerWithTimeInterval:15 repeats:YES block:^(NSTimer *t) {
+        if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive)
+            [Scores share];
+    }];
 }
 
 - (void)viewWillDisappear:(BOOL)animated
 {
     [super viewWillDisappear:animated];
+    [_share invalidate];
+    _share = nil;
     [_link invalidate];
     _link = nil;
     UIApplication.sharedApplication.idleTimerDisabled = NO;
     [self.navigationController setNavigationBarHidden:NO animated:animated];
     ppb_pause(1);
+    [Scores send];
 }
 
 /* Each screen refresh: if the cabinet finished a frame, show it. */
@@ -208,10 +307,10 @@ static void SeedDocs(void)
 {
     [super viewDidLoad];
     self.title = @"PeepeeBox";
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Import"
-                                                                              style:UIBarButtonItemStylePlain
-                                                                             target:self
-                                                                             action:@selector(import)];
+    self.navigationItem.rightBarButtonItems = @[
+        [[UIBarButtonItem alloc] initWithTitle:@"Import" style:UIBarButtonItemStylePlain target:self action:@selector(import)],
+        [[UIBarButtonItem alloc] initWithTitle:@"Scores" style:UIBarButtonItemStylePlain target:self action:@selector(scores)]
+    ];
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh
                                                                                           target:self
                                                                                           action:@selector(scan)];
@@ -270,10 +369,60 @@ static void SeedDocs(void)
     NSDictionary *d = _images[(NSUInteger) ip.row];
     if (![d[@"ok"] boolValue])
         return;
-    ppb_select([d[@"path"] fileSystemRepresentation]);
-    if (!ppb_is_running())
-        ppb_start();
-    [self.navigationController pushViewController:[CabinetVC new] animated:YES];
+    /* Everybody's scores first (a few seconds at most), then the cabinet. */
+    tv.userInteractionEnabled = NO;
+    self.navigationItem.prompt = Scores.link ? @"Getting the shared scores..." : nil;
+    [Scores sync:d[@"path"] done:^(NSString *problem) {
+        tv.userInteractionEnabled = YES;
+        self.navigationItem.prompt = nil;
+        [Scores setPlaying:d[@"path"]];
+        ppb_select([d[@"path"] fileSystemRepresentation]);
+        if (!ppb_is_running())
+            ppb_start();
+        [self.navigationController pushViewController:[CabinetVC new] animated:YES];
+    }];
+}
+
+/* The group's link: paste it, look at the leaderboard, or stop sharing. */
+- (void)scores
+{
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Shared scores"
+        message:@"Paste the link of your group's score page. Your scores and the names typed with them are sent there each time you play."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *f) {
+        f.text            = Scores.link;
+        f.placeholder     = @"https://.../g/...";
+        f.keyboardType    = UIKeyboardTypeURL;
+        f.clearButtonMode = UITextFieldViewModeAlways;
+        f.autocorrectionType     = UITextAutocorrectionTypeNo;
+        f.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    }];
+    __weak UIAlertController *wa = a;
+    [a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        NSString *s = wa.textFields.firstObject.text ?: @"", *l = [Scores clean:s];
+        if (l) {
+            [Scores setLink:l];
+            [Scores sync:(self->_images.count ? self->_images[0][@"path"] : nil) done:^(NSString *p) {
+                [self tell:p ?: @"Connected. Your scores are shared from now on."];
+            }];
+        } else if (s.length == 0)
+            [Scores setLink:nil];
+        else
+            [self tell:@"That is not a score page link. It looks like https://.../g/ and 16 letters and digits."];
+    }]];
+    if (Scores.link)
+        [a addAction:[UIAlertAction actionWithTitle:@"Open the leaderboard" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            [UIApplication.sharedApplication openURL:[NSURL URLWithString:Scores.link] options:@{} completionHandler:nil];
+        }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)tell:(NSString *)s
+{
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Shared scores" message:s preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 - (BOOL)tableView:(UITableView *)tv canEditRowAtIndexPath:(NSIndexPath *)ip { return (_images.count > 0) && !ppb_is_running(); }
@@ -361,8 +510,10 @@ static int ppb_rc = 0; /* what ppb_init said */
 }
 - (void)sceneDidEnterBackground:(UIScene *)scene
 {
-    if (ppb_is_running())
+    if (ppb_is_running()) {
         ppb_pause(1);
+        [Scores send];
+    }
 }
 - (void)sceneWillEnterForeground:(UIScene *)scene
 {

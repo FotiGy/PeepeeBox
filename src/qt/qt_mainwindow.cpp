@@ -56,6 +56,7 @@ extern "C" {
 #include <86box/lpt.h>
 #include <86box/char.h>
 #include <86box/photoplay.h>
+#include <86box/hdd.h>
 #include <86box/funworld_io.h>
 #include <86box/prn_cp80.h>
 
@@ -146,6 +147,7 @@ void qt_set_sequence_auto_mnemonic(bool b);
 #include "qt_mediamenu.hpp"
 #include "qt_util.hpp"
 #include "qt_osd.hpp"
+#include "qt_scores.hpp"
 
 #if defined __unix__ && !defined __HAIKU__
 #    ifndef Q_OS_MACOS
@@ -399,6 +401,9 @@ MainWindow::MainWindow(QWidget *parent)
     /* Grayed out rather than hidden, so it is visible that the feature is
        there and switched off rather than missing from the build. */
     ui->actionHDD_manager->setEnabled(hdd_manager > 0);
+    /* hdd[0].fn: the disk in the cabinet, picked or found beside the program. */
+    connect(ui->menuTools->addAction(tr("S&hared scores...")), &QAction::triggered, this,
+            [this]() { SharedScores::showDialog(this, QString::fromUtf8(hdd[0].fn)); });
 #ifdef _WIN32
     ui->toolBar->setBackgroundRole(QPalette::Light);
 #endif
@@ -1838,6 +1843,8 @@ MainWindow::on_actionHDD_manager_triggered()
     const QByteArray image = manager.selectedImage().toUtf8();
 
     plat_pause(1);
+
+    SharedScores::sync(manager.selectedImage());
 
     photoplay_set_selected_image(image.constData());
 

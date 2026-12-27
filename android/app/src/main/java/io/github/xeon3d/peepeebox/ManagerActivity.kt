@@ -75,12 +75,14 @@ class ManagerActivity : Activity() {
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS or MenuItem.SHOW_AS_ACTION_WITH_TEXT)
         }
         toolbar.menu.add(0, 2, 1, R.string.rescan).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-        toolbar.menu.add(0, 3, 2, R.string.about).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+        toolbar.menu.add(0, 4, 2, R.string.scores).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+        toolbar.menu.add(0, 3, 3, R.string.about).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         toolbar.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> pickImport()
                 2 -> scan()
                 3 -> About.show(this)
+                4 -> Scores.show(this, entries.firstOrNull { e -> e.runnable }?.file?.path)
             }
             true
         }
@@ -123,8 +125,14 @@ class ManagerActivity : Activity() {
             Toast.makeText(this, e.note.ifEmpty { "This image cannot run here." }, Toast.LENGTH_LONG).show()
             return
         }
-        startActivity(Intent(this, CabinetActivity::class.java).putExtra(CabinetActivity.EXTRA_IMAGE, e.file.path))
-        finish()
+        // Everybody's scores first (a few seconds at most), then the cabinet.
+        list.isEnabled = false
+        if (Scores.link(this) != null) Toast.makeText(this, "Getting the shared scores…", Toast.LENGTH_SHORT).show()
+        Scores.sync(this, e.file.path) {
+            if (isFinishing || isDestroyed) return@sync
+            startActivity(Intent(this, CabinetActivity::class.java).putExtra(CabinetActivity.EXTRA_IMAGE, e.file.path))
+            finish()
+        }
     }
 
     /* ---- import: any document the picker offers, copied into the folder ---- */

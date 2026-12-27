@@ -38,6 +38,7 @@ extern "C" {
 #include <86box/network.h> /* after thread.h and timer.h */
 #include <86box/nvr.h>
 #include <86box/photoplay.h>
+#include <86box/hiscore.h>
 #include <86box/plat.h>
 #include <86box/ui.h>
 #include <86box/video.h>
@@ -235,6 +236,9 @@ ppb_pause(int paused)
         config_save();
     }
 }
+
+int  ppb_scores_export(const char *path, char *out, size_t sz) { return hiscore_export(path, out, sz); }
+void ppb_scores_pending(const char *text) { hiscore_set_pending(text); }
 
 int  ppb_is_running(void) { return cpu_thread_running ? 1 : 0; }
 int  ppb_speed(void) { return android_speed_percent; }

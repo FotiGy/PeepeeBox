@@ -60,6 +60,7 @@ cmake_language(CALL ${PPB_ADD_EXECUTABLE} 86Box ${PPB_EXE_KIND}
     nvr_ps2.c
     machine_status.c
     photoplay.c
+    hiscore.c
     photoplay_ident.c
 )
 

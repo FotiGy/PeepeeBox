@@ -47,6 +47,7 @@ extern "C" {
 #include <86box/network.h> /* after thread.h and timer.h */
 #include <86box/nvr.h>
 #include <86box/photoplay.h>
+#include <86box/hiscore.h>
 #include <86box/plat.h>
 #include <86box/ui.h>
 #include <86box/video.h>
@@ -478,6 +479,26 @@ JNI(nativeSelect)(JNIEnv *env, jclass, jstring jimage)
         pc_reset_hard();
         plat_pause(was);
     }
+}
+
+/* ---- shared high scores (Scores.kt; src/hiscore.c) ------------------------- */
+
+/* The image's played scores as text, or null if it has no tables. */
+extern "C" JNIEXPORT jstring JNICALL
+JNI(nativeScoresExport)(JNIEnv *env, jclass, jstring jimage)
+{
+    const std::string image = jstr(env, jimage);
+    std::vector<char> buf(HISCORE_TEXT_MAX);
+    if (hiscore_export(image.c_str(), buf.data(), buf.size()) < 0)
+        return nullptr;
+    return env->NewStringUTF(buf.data()); /* ASCII only: names are hex */
+}
+
+/* Other people's, merged in when the cabinet next starts or restarts. */
+extern "C" JNIEXPORT void JNICALL
+JNI(nativeScoresPending)(JNIEnv *env, jclass, jstring jtext)
+{
+    hiscore_set_pending(jstr(env, jtext).c_str());
 }
 
 /* ---- fun.net over the network card (the desktop's Tools > Network) --------- */

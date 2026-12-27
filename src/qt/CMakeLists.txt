@@ -183,6 +183,9 @@ add_library(ui STATIC
     qt_hddmanager.hpp
     qt_hddmanager.ui
 
+    qt_scores.cpp
+    qt_scores.hpp
+
     qt_filefield.cpp
     qt_filefield.hpp
     qt_filefield.ui

@@ -62,6 +62,7 @@
 #include <86box/nvr.h>
 #include <86box/machine.h>
 #include <86box/photoplay.h>
+#include <86box/hiscore.h>
 #include <86box/funworld_io.h>
 #include <86box/prn_cp80.h>
 #include <86box/bugger.h>
@@ -1704,6 +1705,10 @@ pc_reset_hard_init(void)
        for every hard reset, which is what it was always meant to be. */
     photoplay_apply_profile();
 
+    /* Shared high scores: the disk is named and not yet open, which is the only
+       moment other people's scores may be written into it. */
+    hiscore_apply_pending(hdd[0].fn);
+
     /*
      * First, we reset the modules that are not part of
      * the actual machine, but which support some of the
@@ -1949,6 +1954,11 @@ ack_pause(void)
     }
 }
 
+/* Shared high scores that came in while the cabinet runs. Between two slices, on
+   the thread that serves the guest's own disk accesses, so never in one's way. */
+static int hs_rd(uint32_t lba, uint32_t n, uint8_t *b) { return hdd_image_read(0, lba, n, b); }
+static int hs_wr(uint32_t lba, uint32_t n, uint8_t *b) { return hdd_image_write(0, lba, n, b); }
+
 void
 pc_run(void)
 {
@@ -1958,6 +1968,9 @@ pc_run(void)
         pc_reset_hard_close();
         pc_reset_hard_init();
     }
+
+    if (hiscore_have_pending() && ram && hdd[0].fn[0])
+        hiscore_apply_live(hs_rd, hs_wr, ram, (size_t) mem_size << 10);
 
     /* Update the guest-CPU independent timer for devices with independent clock speed */
     rivatimer_update_all();

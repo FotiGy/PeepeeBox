@@ -37,6 +37,8 @@ class CabinetActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private var fullscreen = false
     private var userPaused = false
+    private var exiting = false
+    private var seconds = 0
     private var multicast: WifiManager.MulticastLock? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,19 +131,24 @@ class CabinetActivity : Activity() {
     }
 
     private fun select(i: Intent) {
-        Native.nativeSelect(i.getStringExtra(EXTRA_IMAGE) ?: return)
+        val image = i.getStringExtra(EXTRA_IMAGE) ?: return
+        Scores.playing = image
+        Native.nativeSelect(image)
     }
 
     private fun openManager() = startActivity(Intent(this, ManagerActivity::class.java))
 
     override fun onResume() {
         super.onResume()
-        if (Native.started && !userPaused) Native.nativePause(false)
+        if (Native.started && !userPaused && !exiting) Native.nativePause(false)
     }
 
     /* Android may end an app in the background without notice: pause and save. */
     override fun onPause() {
-        if (Native.started) Native.nativePause(true)
+        if (Native.started && !exiting) {
+            Native.nativePause(true)
+            Scores.sync(this, Scores.playing)
+        }
         super.onPause()
     }
 
@@ -251,9 +258,15 @@ class CabinetActivity : Activity() {
 
     /** Off: save, stop, and end the process (the emulator is built once per process). */
     private fun exit() {
+        if (exiting) return
+        exiting = true
+        ui.removeCallbacksAndMessages(null)
         if (Native.started) Native.nativeStop()
-        finishAndRemoveTask()
-        Process.killProcess(Process.myPid())
+        // The new scores go out before the process does.
+        Scores.sync(this, Scores.playing, 5000) {
+            finishAndRemoveTask()
+            Process.killProcess(Process.myPid())
+        }
     }
 
     private fun fatal(message: String) {
@@ -268,6 +281,9 @@ class CabinetActivity : Activity() {
     /** Title: what runs.  Subtitle: the dongle banner, resolution, speed (or paused). Once a second. */
     private fun updateBar() {
         updateBarNow()
+        if (exiting) return
+        // Shared scores, both ways, while playing.
+        if ((++seconds % Scores.EVERY == 0) && !userPaused && hasWindowFocus()) Scores.sync(this, Scores.playing)
         ui.postDelayed({ updateBar() }, 1000)
     }
 

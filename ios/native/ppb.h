@@ -32,6 +32,11 @@ PPB_API int  ppb_identify(const char *path, char *label, size_t lsz, char *note,
 /* Make this image the cabinet's disk. Before ppb_start, or while it runs. */
 PPB_API void ppb_select(const char *path);
 
+/* Shared high scores (src/include/86box/hiscore.h): the image's played scores as
+   text, and other people's, kept until the cabinet next starts or restarts. */
+PPB_API int  ppb_scores_export(const char *path, char *out, size_t sz);
+PPB_API void ppb_scores_pending(const char *text);
+
 /* The newest frame, as 32-bit BGRX pixels. Returns 1 and fills the rest if a
    frame newer than *seq is there (*seq is updated); the pixels stay valid until
    ppb_frame_unlock(). Returns 0, with nothing locked, otherwise. */

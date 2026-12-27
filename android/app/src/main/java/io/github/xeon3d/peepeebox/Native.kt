@@ -47,6 +47,12 @@ object Native {
     /** The cabinet's disk (after nativeInit); rebuilds a running machine. */
     @JvmStatic external fun nativeSelect(image: String)
 
+    /* Shared high scores (Scores.kt). */
+    /** The image's played scores, one per line, or null if it has no tables. */
+    @JvmStatic external fun nativeScoresExport(image: String): String?
+    /** Other people's: merged in when the cabinet next starts or restarts. */
+    @JvmStatic external fun nativeScoresPending(text: String)
+
     /* fun.net over the network card (RTL8139). */
     /** { fitted "1"/"0", "lswitch"/"rswitch", remote host, secret, card name } */
     @JvmStatic external fun nativeNetworkGet(): Array<String>
