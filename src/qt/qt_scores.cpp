@@ -9,10 +9,13 @@
  *          Without a link nothing is ever sent.
  */
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QEventLoop>
+#include <QFile>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -48,7 +51,15 @@ QString
 SharedScores::link()
 {
     const QSettings s(QSettings::IniFormat, QSettings::UserScope, "PeepeeBox", "SharedScores");
-    return cleanLink(s.value("link").toString());
+    if (s.contains("link"))
+        return cleanLink(s.value("link").toString()); /* empty: sharing was turned off */
+    /* Not set here yet: the one that came with this copy, if any. */
+    for (const QString &dir : { QString::fromUtf8(exe_path), QCoreApplication::applicationDirPath() }) {
+        QFile f(QDir(dir).filePath("scores-link.txt"));
+        if (f.open(QIODevice::ReadOnly))
+            return cleanLink(QString::fromUtf8(f.read(1024)));
+    }
+    return {};
 }
 
 namespace {

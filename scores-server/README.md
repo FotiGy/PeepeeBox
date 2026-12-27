@@ -15,4 +15,8 @@ A Cloudflare Worker with one small database. It fits the free plan.
 Whoever has the link can see and add scores; there are no accounts. What is stored: the
 game, the score, the name typed on the cabinet, the day and the cabinet's language.
 
+To hand out copies that already know the link, put it in a file called `scores-link.txt`:
+beside the program on Windows and macOS, in `ios/app` before building for iPhone, in the
+APK's `assets`. Such a copy shares scores from its first start; say so to whoever gets it.
+
 By hand: `npm install && npx wrangler deploy`. To try it here: `npx wrangler dev`.

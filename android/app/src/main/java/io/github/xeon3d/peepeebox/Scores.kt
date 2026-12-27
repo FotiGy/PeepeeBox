@@ -37,11 +37,22 @@ object Scores {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("scores", Context.MODE_PRIVATE)
 
-    fun link(c: Context): String? = prefs(c).getString("link", null)
+    /**
+     * What was set here (empty: sharing was turned off); before that, the link this copy of
+     * the app was packed with, if any (assets/scores-link.txt).
+     */
+    fun link(c: Context): String? {
+        val s = prefs(c).getString("link", null) ?: try {
+            c.assets.open("scores-link.txt").use { it.readBytes().toString(Charsets.UTF_8) }
+        } catch (e: java.io.IOException) {
+            ""
+        }
+        return LINK.find(s.trim())?.value
+    }
 
     private fun setLink(c: Context, link: String?) {
         if (link != link(c)) prefs(c).edit().remove("last").apply()
-        prefs(c).edit().putString("link", link).apply()
+        prefs(c).edit().putString("link", link ?: "").apply()
         Native.nativeScoresPending("")
     }
 

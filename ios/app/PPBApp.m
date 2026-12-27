@@ -40,7 +40,17 @@ static void SeedDocs(void)
 @interface Scores : NSObject
 @end
 @implementation Scores
-+ (NSString *)link { return [NSUserDefaults.standardUserDefaults stringForKey:@"scoresLink"]; }
+/* What was set here (empty: sharing was turned off); before that, the link this copy of
+   the app was built with, if any (ios/app/scores-link.txt). */
++ (NSString *)link
+{
+    NSString *s = [NSUserDefaults.standardUserDefaults stringForKey:@"scoresLink"];
+    if (!s) {
+        NSString *f = [NSBundle.mainBundle pathForResource:@"scores-link" ofType:@"txt"];
+        s = f ? [NSString stringWithContentsOfFile:f encoding:NSUTF8StringEncoding error:nil] : nil;
+    }
+    return s ? [self clean:s] : nil;
+}
 
 /* The link as the app keeps it, or nil if that is not one. */
 + (NSString *)clean:(NSString *)s
@@ -54,7 +64,7 @@ static void SeedDocs(void)
 {
     if (![link isEqualToString:self.link ?: @""])
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"scoresLast"];
-    [NSUserDefaults.standardUserDefaults setObject:link forKey:@"scoresLink"];
+    [NSUserDefaults.standardUserDefaults setObject:(link ?: @"") forKey:@"scoresLink"];
     ppb_scores_pending(NULL);
 }
 

@@ -20,6 +20,10 @@ if(NOT EXISTS "${DYLIB}")
 endif()
 
 set(RES "${ROOT}/roms" "${ROOT}/nvr" "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets") # and the icon (android/art/icon.png, on the launcher colour)
+# A group's score page to share with from the start: a private copy's, never in the repository.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/scores-link.txt")
+    list(APPEND RES "${CMAKE_CURRENT_SOURCE_DIR}/scores-link.txt")
+endif()
 add_executable(PeepeeBox MACOSX_BUNDLE PPBApp.m ${RES})
 set_source_files_properties(${RES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 target_include_directories(PeepeeBox PRIVATE "${ROOT}/ios/native")

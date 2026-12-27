@@ -86,3 +86,4 @@ __pycache__/
 # Multi-hundred-MB archive caches built by the picture-cipher scripts
 findit_wads.pkl
 fpairs.pkl
+scores-link.txt
