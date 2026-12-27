@@ -125,6 +125,13 @@ jobs:
 
       - uses: actions/checkout@v7
 
+      # MSYS2's GCC 16 no longer brings a static libatomic, which a dependency still asks
+      # for by name. On x86-64 nothing in it is needed: an empty one satisfies the linker,
+      # and if something ever is, the link still fails by saying what.
+      - name: Static libatomic
+        run: |
+          [ -n "$(find /ucrt64/lib -name libatomic.a -print -quit)" ] || ar crs /ucrt64/lib/libatomic.a
+
       - name: Configure
         run: >-
           cmake -S . -B build --preset regular -D NEW_DYNAREC=off -D QT=on
